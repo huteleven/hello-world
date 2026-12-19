@@ -1,7 +1,282 @@
 ﻿@page "/"
+@rendermode InteractiveServer
+@using System.Globalization
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject TimeProvider Clock
+@inject ILogger<Home> Logger
 
 <PageTitle>Home</PageTitle>
 
-<h1>@Greeting.Hello()</h1>
+@if (_today is null)
+{
+    @* Shown until the browser has told us its date and any saved name, so the
+       heading doesn't flash "Hello, world!" before changing to the visitor's name. *@
+    <p>
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        Loading…
+    </p>
+}
+else
+{
+    <h1 class="text-break">@Greeting.Hello(_savedName)</h1>
+    <p class="text-secondary">@Greeting.TodayIs(_today.Value)</p>
 
-Welcome to your new app.
+    @if (_message is not null)
+    {
+        @if (_messageIsError)
+        {
+            <div class="alert alert-danger text-break" role="alert">@_message</div>
+        }
+        else
+        {
+            <div class="alert alert-success text-break" role="status"><span aria-hidden="true">✓ </span>@_message</div>
+        }
+    }
+
+    <form @onsubmit="SaveNameAsync" novalidate>
+        <div class="mb-3">
+            <label for="visitor-name" class="form-label">Your name (required)</label>
+            <input id="visitor-name" class="form-control @(_fieldError is null ? "" : "is-invalid")"
+                   @ref="_nameField"
+                   @bind="_typedName" @bind:event="oninput" @bind:after="ClearErrorOnceFixed"
+                   @onblur="CheckLengthOnLeavingField"
+                   aria-invalid="@(_fieldError is null ? "false" : "true")"
+                   aria-describedby="@(_fieldError is null ? null : "visitor-name-error")" />
+            @if (_fieldError is not null)
+            {
+                <div id="visitor-name-error" class="invalid-feedback">@_fieldError</div>
+            }
+        </div>
+        @* Stacked full width on phones; side by side, left-aligned, from small screens up. *@
+        <div class="d-grid gap-2 d-sm-flex">
+            <button type="submit" class="btn btn-primary" disabled="@IsWorking">
+                @(_saving ? "Saving…" : "Save name")
+            </button>
+            @if (_savedName is not null)
+            {
+                <button type="button" class="btn btn-outline-secondary" disabled="@IsWorking" @onclick="ForgetNameAsync">
+                    @(_forgetting ? "Forgetting…" : "Forget my name")
+                </button>
+            }
+        </div>
+    </form>
+}
+
+@code {
+    private static readonly TimeSpan SuccessMessageTime = TimeSpan.FromSeconds(5);
+
+    private IJSObjectReference? _browser;
+    private ElementReference _nameField;
+    private DateOnly? _today;
+    private string? _savedName;
+    private string _typedName = "";
+    private string? _fieldError;
+    private string? _message;
+    private bool _messageIsError;
+    private bool _saving;
+    private bool _forgetting;
+    private bool _focusNameFieldAfterRender;
+
+    // True when the last save failed, so the name is only known for this visit
+    // and there is nothing in the browser to forget.
+    private bool _nameIsOnlyForThisVisit;
+
+    private CancellationTokenSource? _hideSuccessMessage;
+
+    private bool IsWorking => _saving || _forgetting;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadFromBrowserAsync();
+            StateHasChanged();
+        }
+        else if (_focusNameFieldAfterRender)
+        {
+            _focusNameFieldAfterRender = false;
+            await _nameField.FocusAsync();
+        }
+    }
+
+    private async Task LoadFromBrowserAsync()
+    {
+        string today;
+        string? savedName;
+        try
+        {
+            _browser = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Home.razor.js");
+            today = await _browser.InvokeAsync<string>("readToday");
+            savedName = await ReadSavedNameAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            return; // The visitor left before the page finished loading, so there is nothing to show.
+        }
+
+        // The saved name came from the browser, so check it like a typed one.
+        // Anything that breaks the rules is treated as no name.
+        if (VisitorName.ErrorFor(savedName) is null)
+        {
+            _savedName = VisitorName.Tidy(savedName);
+            _typedName = _savedName;
+        }
+
+        // Set last: this ends the loading state, once the name is known.
+        _today = DateOnly.ParseExact(today, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    private async Task<string?> ReadSavedNameAsync()
+    {
+        try
+        {
+            return await _browser!.InvokeAsync<string?>("readSavedName");
+        }
+        catch (JSException exception)
+        {
+            // The page still works: the visitor is greeted as "world" and can type a name.
+            Logger.LogError(exception, "Couldn't read the visitor's saved name from the browser's storage");
+            return null;
+        }
+    }
+
+    private async Task SaveNameAsync()
+    {
+        _fieldError = VisitorName.ErrorFor(_typedName);
+        if (_fieldError is not null)
+        {
+            _focusNameFieldAfterRender = true;
+            return;
+        }
+
+        var name = VisitorName.Tidy(_typedName);
+        HideMessage();
+        _saving = true;
+        try
+        {
+            await _browser!.InvokeVoidAsync("saveName", name);
+            _nameIsOnlyForThisVisit = false;
+            ShowSuccess($"Thanks, {name}. We'll greet you by name next time you visit on this browser.");
+        }
+        catch (JSException exception)
+        {
+            // The visitor is still greeted by name until they leave the page.
+            Logger.LogError(exception, "Couldn't save the visitor's name in the browser's storage");
+            _nameIsOnlyForThisVisit = true;
+            ShowError("We couldn't remember your name on this browser. We'll greet you by name until you leave this page. To be remembered next time, allow this site to save data in your browser settings, then select Save name again.");
+        }
+        finally
+        {
+            _saving = false;
+        }
+
+        _savedName = name;
+    }
+
+    private async Task ForgetNameAsync()
+    {
+        HideMessage();
+        _fieldError = null;
+        _forgetting = true;
+        try
+        {
+            await _browser!.InvokeVoidAsync("forgetName");
+        }
+        catch (JSException exception)
+        {
+            Logger.LogError(exception, "Couldn't remove the visitor's name from the browser's storage");
+
+            // If the name was never stored, there is nothing left in the browser, so forgetting still works.
+            if (!_nameIsOnlyForThisVisit)
+            {
+                ShowError("We couldn't forget your name on this browser. Select Forget my name to try again, or clear this site's data in your browser settings.");
+                return;
+            }
+        }
+        finally
+        {
+            _forgetting = false;
+        }
+
+        _savedName = null;
+        _typedName = "";
+        _nameIsOnlyForThisVisit = false;
+        _focusNameFieldAfterRender = true;
+        ShowSuccess("We've forgotten your name on this browser. To be greeted by name again, type your name and select Save name.");
+    }
+
+    // An error under the field goes away as soon as what's typed fixes it.
+    private void ClearErrorOnceFixed()
+    {
+        if (_fieldError is not null)
+        {
+            _fieldError = VisitorName.ErrorFor(_typedName);
+        }
+    }
+
+    // A name that's too long is pointed out as soon as the visitor leaves the field.
+    // An empty field is only pointed out when they select Save name.
+    private void CheckLengthOnLeavingField()
+    {
+        if (VisitorName.IsTooLong(_typedName))
+        {
+            _fieldError = VisitorName.TooLongError;
+        }
+    }
+
+    private void ShowSuccess(string message)
+    {
+        ShowMessage(message, isError: false);
+        _hideSuccessMessage = new CancellationTokenSource();
+        _ = HideSuccessMessageLaterAsync(_hideSuccessMessage.Token);
+    }
+
+    private void ShowError(string message) => ShowMessage(message, isError: true);
+
+    private void ShowMessage(string message, bool isError)
+    {
+        HideMessage();
+        _message = message;
+        _messageIsError = isError;
+    }
+
+    private void HideMessage()
+    {
+        _hideSuccessMessage?.Cancel();
+        _hideSuccessMessage?.Dispose();
+        _hideSuccessMessage = null;
+        _message = null;
+    }
+
+    private async Task HideSuccessMessageLaterAsync(CancellationToken cancel)
+    {
+        try
+        {
+            await Task.Delay(SuccessMessageTime, Clock, cancel);
+        }
+        catch (TaskCanceledException)
+        {
+            return; // A newer message replaced it, or the page closed.
+        }
+
+        _message = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _hideSuccessMessage?.Cancel();
+        if (_browser is not null)
+        {
+            try
+            {
+                await _browser.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The browser has already gone, so there is nothing to release.
+            }
+        }
+    }
+}
