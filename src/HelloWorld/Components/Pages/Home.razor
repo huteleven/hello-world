@@ -78,9 +78,9 @@ else
     private bool _forgetting;
     private bool _focusNameFieldAfterRender;
 
-    // True when the last save failed, so the name is only known for this visit
-    // and there is nothing in the browser to forget.
-    private bool _nameIsOnlyForThisVisit;
+    // True when a name may be stored in the browser: one was there when the page
+    // opened, or a save has worked since. A failed save leaves the earlier name stored.
+    private bool _browserMayHoldAName;
 
     private CancellationTokenSource? _hideSuccessMessage;
 
@@ -114,6 +114,8 @@ else
         {
             return; // The visitor left before the page finished loading, so there is nothing to show.
         }
+
+        _browserMayHoldAName = savedName is not null;
 
         // The saved name came from the browser, so check it like a typed one.
         // Anything that breaks the rules is treated as no name.
@@ -156,14 +158,13 @@ else
         try
         {
             await _browser!.InvokeVoidAsync("saveName", name);
-            _nameIsOnlyForThisVisit = false;
+            _browserMayHoldAName = true;
             ShowSuccess($"Thanks, {name}. We'll greet you by name next time you visit on this browser.");
         }
         catch (JSException exception)
         {
             // The visitor is still greeted by name until they leave the page.
             Logger.LogError(exception, "Couldn't save the visitor's name in the browser's storage");
-            _nameIsOnlyForThisVisit = true;
             ShowError("We couldn't remember your name on this browser. We'll greet you by name until you leave this page. To be remembered next time, allow this site to save data in your browser settings, then select Save name again.");
         }
         finally
@@ -187,8 +188,8 @@ else
         {
             Logger.LogError(exception, "Couldn't remove the visitor's name from the browser's storage");
 
-            // If the name was never stored, there is nothing left in the browser, so forgetting still works.
-            if (!_nameIsOnlyForThisVisit)
+            // If no name was ever stored, there is nothing left in the browser, so forgetting still works.
+            if (_browserMayHoldAName)
             {
                 ShowError("We couldn't forget your name on this browser. Select Forget my name to try again, or clear this site's data in your browser settings.");
                 return;
@@ -201,7 +202,7 @@ else
 
         _savedName = null;
         _typedName = "";
-        _nameIsOnlyForThisVisit = false;
+        _browserMayHoldAName = false;
         _focusNameFieldAfterRender = true;
         ShowSuccess("We've forgotten your name on this browser. To be greeted by name again, type your name and select Save name.");
     }

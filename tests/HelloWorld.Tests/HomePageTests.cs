@@ -320,6 +320,23 @@ public class HomePageTests : BunitContext
     }
 
     [Fact]
+    public void WhenAnEarlierNameIsStillSavedABlockedForgetShowsTheError()
+    {
+        _browser.SetupVoid("saveName", "Alex").SetException(new JSException("Storage blocked"));
+        _browser.SetupVoid("forgetName").SetException(new JSException("Storage blocked"));
+        var page = OpenPage(savedName: "Sam");
+        page.Find("input").Input("Alex");
+        page.Find("form").Submit();
+
+        page.FindAll("button")[1].Click();
+
+        // "Sam" is still in the browser, so saying it was forgotten would be untrue.
+        Assert.Equal("Hello, Alex!", Heading(page));
+        Assert.Equal(ForgetError, page.Find(".alert-danger").TextContent);
+        Assert.Empty(page.FindAll(".alert-success"));
+    }
+
+    [Fact]
     public void ForgettingClearsAFieldError()
     {
         _browser.SetupVoid("forgetName").SetVoidResult();

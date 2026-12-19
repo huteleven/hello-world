@@ -7,7 +7,7 @@ public static class Greeting
 {
     /// <summary>"Hello, Sam!" when a name is saved, otherwise "Hello, world!".</summary>
     public static string Hello(string? savedName = null) =>
-        string.IsNullOrWhiteSpace(savedName) ? "Hello, world!" : $"Hello, {savedName.Trim()}!";
+        string.IsNullOrWhiteSpace(savedName) ? "Hello, world!" : $"Hello, {VisitorName.Tidy(savedName)}!";
 
     /// <summary>"Today is December 19, 2026.", in the date style of docs/DESIGN-STANDARDS.md.</summary>
     public static string TodayIs(DateOnly today) =>
