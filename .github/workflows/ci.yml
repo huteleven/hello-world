@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The job can read the code and nothing else. CI holds no secrets.
+permissions:
+  contents: read
+
+# A newer push to the same pull request stops the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Build
+        run: dotnet build
+
+      - name: Test
+        run: dotnet test --no-build --logger trx --results-directory test-results
+
+      - name: Test the Dispatcher's decisions
+        shell: pwsh
+        run: ./scripts/tests/dispatcher.tests.ps1
+
+      - name: Save test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results
+
+      # Report only: never fails the check. See docs/agent-guidance/REUSE-AND-DEDUPLICATION.md.
+      - name: Duplicate-code report
+        if: always()
+        continue-on-error: true
+        run: npx --yes jscpd@4 --min-tokens 50 --format csharp --reporters console src

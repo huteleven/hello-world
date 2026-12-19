@@ -1,0 +1,33 @@
+name: After merge
+
+# When a pull request is merged, its ticket moves to `testing` and the
+# Dispatcher starts the Tester. Uses no AI and doesn't touch the code.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  issues: write     # move the ticket to `testing`
+  actions: write    # start the Dispatcher
+
+jobs:
+  after-merge:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - name: Move the ticket to testing
+        run: |
+          ticket=$(printf '%s\n' "$BODY" | grep -ioE '^[[:space:]]*Ticket:[[:space:]]*#[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+          if [ -z "$ticket" ]; then
+            echo "This pull request doesn't say 'Ticket: #<number>', so no ticket moves."; exit 0
+          fi
+          gh issue edit "$ticket" --remove-label approved --remove-label in-review --remove-label human-testing --add-label testing
+          echo "Ticket #$ticket is now testing."
+
+      - name: Start the next jobs
+        run: gh workflow run dispatcher.yml

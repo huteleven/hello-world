@@ -1,0 +1,132 @@
+name: Coder
+# The run title is how the Dispatcher sees a Coder is already on this ticket.
+run-name: "Coder #${{ inputs.issue }}"
+
+# Started only by the Dispatcher (scripts/dispatcher.ps1), which has already
+# moved the ticket from `ready` or `changes-requested` to `coding`.
+# Disable this workflow in the Actions tab to switch Coders off.
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Ticket number
+        required: true
+
+permissions:
+  contents: read     # the bot token below does the pushing
+  issues: write      # labels and comments
+  actions: write     # start the Dispatcher at the end
+  id-token: write    # used by the Claude action
+
+# Never two Coders on one ticket.
+concurrency:
+  group: coder-${{ inputs.issue }}
+  cancel-in-progress: false
+
+env:
+  ISSUE: ${{ inputs.issue }}
+  GH_REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  coder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45            # hard stop on cost
+    steps:
+      # 1. Stop early if another run already did this, or a person paused it.
+      - name: Check the ticket still needs a Coder
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          labels=$(gh issue view "$ISSUE" --json labels --jq '[.labels[].name]')
+          if echo "$labels" | jq -e 'any(.[]; . == "coding") and ([.[] | select(. == "on-hold" or . == "blocked" or . == "needs-owner")] | length == 0)' > /dev/null; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Ticket #$ISSUE doesn't need a Coder now (labels: $labels). Stopping without starting Claude."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 2. Sign in as the bot account. Pushes and pull requests made with the
+      #    workflow's own token don't start CI; the bot's do.
+      - name: Get the bot's token
+        if: steps.guard.outputs.go == 'true'
+        id: bot
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+
+      - name: Get the code
+        if: steps.guard.outputs.go == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0           # all branches, for returned work
+          token: ${{ steps.bot.outputs.token }}
+
+      - name: Commit as the bot
+        if: steps.guard.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          SLUG: ${{ steps.bot.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+
+      - name: Install .NET
+        if: steps.guard.outputs.go == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ vars.DOTNET_VERSION || '11.0.x' }}
+
+      # 3. The Coder itself: one Claude session, then it ends.
+      - name: Coder (Claude)
+        if: steps.guard.outputs.go == 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        with:
+          # Practice: one person's Claude subscription token (`claude setup-token`).
+          # A team: replace with  anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.bot.outputs.token }}
+          allowed_bots: "github-actions[bot]"     # the Dispatcher starts this run
+          prompt: |
+            You are the Coder. Read roles/CODER.md and CLAUDE.md, then work on ticket #${{ inputs.issue }}.
+
+            You are running automatically on GitHub. No person is watching this session,
+            so anything you need from a person goes on the ticket, as your role file says.
+            The ticket is already labelled `coding`. If an open pull request already says
+            "Ticket: #${{ inputs.issue }}", this is returned work: follow "Sent back" in your role file.
+          claude_args: >-
+            --model ${{ vars.CODER_MODEL || 'claude-opus-5-5' }}
+            --max-turns ${{ vars.CODER_MAX_TURNS || '60' }}
+            --allowedTools "Bash(gh:*),Bash(git:*),Bash(dotnet:*),Read,Edit,Write,Glob,Grep,Agent"
+
+      # 4. Claude finished, but left the ticket in `coding`: hand it to the Owner.
+      - name: Check the Coder finished
+        if: success() && steps.guard.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh issue view "$ISSUE" --json labels --jq '[.labels[].name]' | jq -e 'any(.[]; . == "coding")' > /dev/null; then
+            gh issue edit "$ISSUE" --add-label needs-owner
+            gh issue comment "$ISSUE" --body "The Coder's job ended without opening a pull request or asking a question, so this ticket is waiting for you. What happened: $RUN_URL . When it's sorted, remove \`coding\` and \`needs-owner\` and add \`ready\` to try again."
+          fi
+
+      # 5. The job failed, ran out of time, or was cancelled: hand it to the Owner. Never retry in a loop.
+      - name: Hand a failed job to the Owner
+        if: (failure() || cancelled()) && steps.guard.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue edit "$ISSUE" --add-label needs-owner
+          gh issue comment "$ISSUE" --body "The Coder's job stopped before finishing (it failed, ran out of time or was cancelled), so this ticket is waiting for you. Its log: $RUN_URL . Anything it pushed is on its branch. When it's sorted, remove \`coding\` and \`needs-owner\` and add \`ready\` to try again."
+
+      # 6. Always: let the Dispatcher start whatever comes next.
+      - name: Start the next jobs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dispatcher.yml

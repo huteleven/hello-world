@@ -1,0 +1,45 @@
+name: Dispatcher
+
+# Starts the AI job each ticket needs. Uses no AI. See scripts/dispatcher.ps1.
+on:
+  issues:
+    types: [opened, labeled, unlabeled, reopened]   # a person changed a ticket
+  workflow_run:
+    workflows: [CI]
+    types: [completed]                              # CI finished on a pull request
+  workflow_dispatch:                                # every AI job calls this as its last step
+
+permissions:
+  contents: read      # read the script from main
+  issues: write       # change labels, comment
+  pull-requests: read
+  checks: read
+  statuses: read
+  actions: write      # start role jobs, list running ones
+
+# One Dispatcher at a time. A run that's waiting is replaced by a newer one,
+# which is fine: every run looks at everything afresh.
+concurrency:
+  group: dispatcher
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    # The on switch: nothing automated runs unless the variable AUTOMATION is "on"
+    # (set on the repository or the organization). Anything else, or not set: off.
+    if: vars.AUTOMATION == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Always main's copy of the script, never code from a pull request.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Start the next jobs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODER_LIMIT: ${{ vars.CODER_LIMIT || '1' }}
+          REQUIRED_CHECK: build-and-test
+        run: ./scripts/dispatcher.ps1
