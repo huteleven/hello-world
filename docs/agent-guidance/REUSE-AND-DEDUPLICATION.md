@@ -63,7 +63,7 @@ behavior change, and **not** because a Coder happens to be free.
 - **One duplication per ticket.** Small pull requests are easy to review.
 - **List every place that used the old copies** in the pull request, so the
   Tester checks each one.
-- **`human-check`** if it touches a business process (payments, orders...) or
+- **`human-check`** (added by the Owner) if it touches a business process (payments, orders...) or
   a shared component used on many screens.
 
 ## What the Simplifier looks for in changed code

@@ -99,6 +99,8 @@ jobs:
             so anything you need from a person goes on the ticket, as your role file says.
             The ticket is already labelled `coding`. If an open pull request already says
             "Ticket: #${{ inputs.issue }}", this is returned work: follow "Sent back" in your role file.
+            If there is no open one but a merged one says it, the Tester sent it back after merging:
+            follow "Sent back by the Tester".
           claude_args: >-
             --model ${{ vars.CODER_MODEL || 'claude-opus-5-5' }}
             --max-turns ${{ vars.CODER_MAX_TURNS || '60' }}

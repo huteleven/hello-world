@@ -82,6 +82,8 @@ function Get-DispatchPlan($Issues, $PullRequests, $Checks, $ActiveRunTitles, $En
     }
 
     # Coders: returned work first, then priority, then oldest, up to the limit.
+    # Returned work is `changes-requested`, from the Reviewer, CI, a person, or the Tester after
+    # merging. The Tester's has no open pull request; the Coder makes a new branch for it.
     if ($EnabledRoles -contains 'Coder') {
         $busy = @($open | Where-Object { $_.Labels -contains 'coding' }).Count
         $line = @($open | Where-Object { $_.Labels -contains 'changes-requested' -or $_.Labels -contains 'ready' } |

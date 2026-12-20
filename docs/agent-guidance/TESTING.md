@@ -18,6 +18,11 @@ eyes.** Tests catch what used to work and broke. The walk catches what
 was never right in the first place: a confusing message, a missing step, a
 screen that doesn't fit a phone.
 
+**Hard-to-reach states in the walk** (the browser refusing to save, a slow
+connection, another time zone, a fixed date): it's fine to simulate them
+inside the test browser, as long as the report says which ones were
+simulated. Never change the app's code or settings to reach them.
+
 ## Regression testing: every pull request, every time
 
 A **regression** is something that used to work and broke. Our regression
@@ -53,7 +58,7 @@ in the table below, with the Owner's approval.
 | When | What happens |
 |---|---|
 | **Always** | Each one has **end-to-end tests** in a real browser covering the normal path **and** the main correction paths (cancel, edit, try again). They run in CI on every pull request. |
-| **A ticket touches one** | The Manager suggests `human-check`, and the Owner normally adds it. The Coder updates its tests in the same pull request. The Reviewer checks they cover the change. |
+| **A ticket touches one** | The Owner normally adds `human-check`. The Coder updates its tests in the same pull request. The Reviewer checks they cover the change. |
 | **The Tester's walk** | Walks the **whole** critical workflow, not just the changed screen, because a change in one step can break a later one. |
 | **Before a release** | See below. |
 | **It has outside services** (payments, email, shipping) | Tests use the service's **test mode** or a stand-in, never a real charge or a real customer email. The process guide says which. |

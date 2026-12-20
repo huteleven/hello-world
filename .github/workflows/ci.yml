@@ -34,6 +34,69 @@ jobs:
         shell: pwsh
         run: ./scripts/tests/dispatcher.tests.ps1
 
+      # Builds a throwaway database from nothing using db/scripts/, in number
+      # order, stopping at the first error; then runs the newest script again,
+      # which must refuse. See docs/agent-guidance/DATABASE.md. Skipped when the
+      # project has no db/scripts/. Set DB_ENGINE to postgres or sqlserver.
+      - name: Build a fresh database from the scripts
+        if: hashFiles('db/scripts/*.sql') != ''
+        env:
+          DB_ENGINE: postgres
+        run: |
+          set -euo pipefail
+          baseline=$(ls db/scripts/0000-*.sql 2>/dev/null || true)
+          changes=$(ls db/scripts/[0-9][0-9][0-9][0-9]-*.sql | grep -v '\.undo\.sql$' | grep -v '/0000-' || true)
+
+          # Start an empty database in a container. It is thrown away when the run ends.
+          if [ "$DB_ENGINE" = postgres ]; then
+            # No password: it accepts any connection from inside this run only.
+            docker run -d --name db -e POSTGRES_HOST_AUTH_METHOD=trust \
+              -v "$PWD/db/scripts:/scripts:ro" postgres:17 >/dev/null
+            run_sql()  { docker exec db psql -h localhost -U postgres -v ON_ERROR_STOP=1 -q -c "$1"; }
+            run_file() { docker exec db psql -h localhost -U postgres -v ON_ERROR_STOP=1 -q -f "/scripts/$(basename "$1")"; }
+            log_table="CREATE TABLE IF NOT EXISTS schema_change_log (
+              script_number int PRIMARY KEY, script_name text NOT NULL,
+              applied_at timestamptz NOT NULL DEFAULT now(), applied_by text NOT NULL);"
+          elif [ "$DB_ENGINE" = sqlserver ]; then
+            # A new random password each run, hidden from the log and never stored.
+            export SQLCMDPASSWORD="Ci1!$(openssl rand -hex 16)"
+            echo "::add-mask::$SQLCMDPASSWORD"
+            docker run -d --name db -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SQLCMDPASSWORD" \
+              -v "$PWD/db/scripts:/scripts:ro" mcr.microsoft.com/mssql/server:2022-latest >/dev/null
+            sqlcmd()   { docker exec -e SQLCMDPASSWORD db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b "$@"; }
+            run_sql()  { sqlcmd -d ci -Q "$1"; }
+            run_file() { sqlcmd -d ci -i "/scripts/$(basename "$1")"; }
+            log_table="IF OBJECT_ID('dbo.schema_change_log') IS NULL CREATE TABLE dbo.schema_change_log (
+              script_number int NOT NULL PRIMARY KEY, script_name nvarchar(200) NOT NULL,
+              applied_at datetime2 NOT NULL DEFAULT SYSUTCDATETIME(), applied_by nvarchar(128) NOT NULL);"
+          else
+            echo "::error::DB_ENGINE must be postgres or sqlserver, not '$DB_ENGINE'."; exit 1
+          fi
+
+          # Wait up to two minutes for the database to accept connections.
+          for i in $(seq 60); do
+            if [ "$DB_ENGINE" = postgres ]; then docker exec db pg_isready -h localhost -U postgres -q && break
+            else sqlcmd -Q "SELECT 1" >/dev/null 2>&1 && break; fi
+            sleep 2
+          done
+          if [ "$DB_ENGINE" = sqlserver ]; then sqlcmd -Q "CREATE DATABASE ci"; fi
+
+          # The baseline first (existing projects), then the log table, then every change in order.
+          if [ -n "$baseline" ]; then echo "Running $baseline"; run_file "$baseline"; fi
+          run_sql "$log_table"
+          for f in $changes; do echo "Running $f"; run_file "$f"; done
+
+          # Each script must refuse to run twice. Try the newest one again.
+          newest=$(echo "$changes" | tail -n 1)
+          if [ -n "$newest" ]; then
+            echo "Running $newest a second time: it must refuse."
+            if run_file "$newest"; then
+              echo "::error file=$newest::This script ran a second time. It must check schema_change_log and refuse (DATABASE.md rule 5)."
+              exit 1
+            fi
+            echo "It refused, as it should."
+          fi
+
       - name: Save test results
         if: always()
         uses: actions/upload-artifact@v4

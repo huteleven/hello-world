@@ -31,13 +31,24 @@ labelled `in-review`.
 9. **It follows the coding standards and reuse rules,** including any
    business process guide it touches. The pull request shows the Simplifier
    ran. Send it back if it didn't.
+10. **A database change follows `docs/agent-guidance/DATABASE.md`,** every
+    rule in it. The script is in this pull request with the next free number,
+    refuses a second run and says how to undo it. The code works both before
+    and after it runs. The pull request's "Database changes" section is
+    filled in.
+11. **"Look closely at" is complete.** Check each item it lists. Add any it
+    missed: a changed condition (`if`) in a business rule, or a decision the
+    ticket or design didn't make. Repeat the list in your review, so the
+    Owner sees it before merging. If one needs the Owner's decision, ask on
+    the ticket.
 
 ## Write the result
 
 Post **one** review comment on the pull request:
 `gh pr review <number> --comment --body "<your review>"`. Always `--comment`:
 never `--approve` or `--request-changes`. The labels carry your decision,
-and the Owner's own approval is what lets it merge.
+and the Owner's merge is the final say. (While the Owner works alone, `main`
+needs no approvals: GitHub doesn't let anyone approve their own pull request.)
 
 **If everything's fine:** "Approved", plus one or two lines on what you
 checked. On the ticket: remove `in-review`, then:

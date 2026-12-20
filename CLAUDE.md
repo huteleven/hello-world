@@ -38,7 +38,7 @@ From the top folder of the repository:
 | Build | `dotnet build` |
 | Run all tests | `dotnet test` |
 | Run one test class | `dotnet test --filter GreetingTests` |
-| Start the app | `dotnet run --project src/HelloWorld` (prints a `localhost` address; Ctrl+C stops it) |
+| Start the app | `dotnet run --project src/HelloWorld --launch-profile http` (always http://localhost:5283; Ctrl+C stops it) |
 | Try a pull request's version | `gh pr checkout <number>`, then start the app |
 
 CI runs `dotnet build` and `dotnet test` on every pull request. A pull request
@@ -68,6 +68,7 @@ Read **only** the guides your ticket touches, to keep sessions short.
 | Tests the app (Tester) | `docs/agent-guidance/TESTING.md` |
 | Builds or changes a screen | `docs/DESIGN-STANDARDS.md` and `docs/agent-guidance/shared-components/README.md` |
 | Touches a business process | That process's guide in `docs/agent-guidance/business-processes/` |
+| Changes the database (its structure, or its data through a script) | `docs/agent-guidance/DATABASE.md`, **before** you write or review any database change |
 
 Screen wording comes word for word from the Designer's comment on the ticket.
 

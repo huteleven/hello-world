@@ -39,8 +39,10 @@ or an agent did something.
    the link is extra.
 7. **No secrets or real customer data on a ticket,** ever. Not in text, logs
    or screenshots.
-8. **Read the whole ticket before acting:** `gh issue view <n> --comments`.
-   The latest Owner decision wins over anything earlier.
+8. **Read the whole ticket before acting:** `gh issue view <n>` (the request
+   and labels), then `gh issue view <n> --comments` (every comment; when run
+   by an agent it doesn't show the request). The latest Owner decision wins
+   over anything earlier.
 
 ## Ready and done
 
@@ -71,11 +73,11 @@ Every comment starts with **`**<Who> · <what>**`** on its own line.
 
 | Heading | Posted by | When |
 |---|---|---|
-| `**Manager · write-up**` | Manager | The ticket is written up |
+| `**Manager · write-up**` (`round 2`, ...) | Manager | The ticket is written up, with any questions first |
 | `**Designer · design**` (`round 2`, ...) | Designer | A screen design is ready |
 | `**Design reviewer · approved**` / `**· changes**` | Design reviewer | After reviewing a design |
 | `**Owner · decision**` | Owner | Any decision or answer, including ones made elsewhere |
-| `**<Role> · question**` | Any role | It needs the Owner (with `needs-owner`) |
+| `**<Role> · question**` | Coder, Tester | It needs the Owner (with `needs-owner`). The Manager and Designer put their questions in their write-up or design instead |
 | `**Coder · pull request**` | Coder | Pull request opened: link and one-line summary |
 | `**Coder · fixes**` | Coder | Returned work done: one line per item fixed |
 | `**Reviewer · approved**` / `**· changes (round N)**` | Reviewer | Review finished (on the pull request and a short copy on the ticket) |
