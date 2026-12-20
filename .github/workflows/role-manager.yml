@@ -50,10 +50,17 @@ jobs:
           fi
           who=$(echo "$info" | jq -r .author_association)
           kind=$(echo "$info" | jq -r .user.type)
+          # A private organization membership looks like an outsider to this job's
+          # token ("CONTRIBUTOR" or "NONE"), so also ask whether the author can
+          # change this repository: anyone who can is on the team.
           if [ "$kind" != "Bot" ] && [ "$who" != "OWNER" ] && [ "$who" != "MEMBER" ] && [ "$who" != "COLLABORATOR" ]; then
-            gh issue edit "$ISSUE" --add-label needs-owner
-            gh issue comment "$ISSUE" --body "This ticket was opened by someone outside the team, so the Manager hasn't written it up. Owner: if it's worth doing, open a new ticket for it yourself; otherwise close this one."
-            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            login=$(echo "$info" | jq -r .user.login)
+            perm=$(gh api "repos/$GH_REPO/collaborators/$login/permission" --jq .permission 2>/dev/null || echo none)
+            if [ "$perm" != "admin" ] && [ "$perm" != "write" ]; then
+              gh issue edit "$ISSUE" --add-label needs-owner
+              gh issue comment "$ISSUE" --body "This ticket was opened by someone outside the team, so the Manager hasn't written it up. Owner: if it's worth doing, open a new ticket for it yourself; otherwise close this one."
+              echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
           fi
           echo "go=true" >> "$GITHUB_OUTPUT"
 
