@@ -16,7 +16,9 @@ write-up is already on it.
 
 ## What to do
 
-Write **one comment** on the ticket, starting `**Designer · design**`, with these headings:
+Write **one comment** on the ticket, starting `**Designer · design**`, with
+these headings. (The only extra comment allowed is a `**Designer · found**`
+line when you log something else, as `CLAUDE.md` says.)
 
 - **Layout:** where things go, top to bottom. Name the existing pattern for
   each part ("standard form", "list table"). A rough sketch or text drawing is
@@ -27,7 +29,15 @@ Write **one comment** on the ticket, starting `**Designer · design**`, with the
   on each error.
 - **Narrow screens:** what changes on a phone-sized screen.
 - **New pattern needed?** Only if nothing in the standards fits. Say why, and
-  propose one. The Owner decides.
+  propose one. The Owner decides. Also list here any place where the design
+  differs from the standards.
+- **For the Owner:** only if there are questions. Put every question for the
+  Owner here, not in a separate comment; the design goes to the Owner anyway.
+
+**When the Owner's decision on the ticket clashes with the standards** (for
+example, a different date style), the Owner's decision wins for this ticket.
+Follow it, and ask under **For the Owner** whether the standards should change
+for the whole app.
 
 Then remove `needs-design`, and:
 - **Ticket has `design-check`:** add `design-review`, and @mention the design
@@ -37,10 +47,16 @@ Then remove `needs-design`, and:
 
 Stop.
 
-**Sent back by the design reviewer** (the ticket returns to `needs-design`
-with their comments): change only what they asked, and post the updated
-design as a new comment. After the third round, add `needs-owner` instead and
-@mention the Owner with what's still open.
+**Sent back by the design reviewer or the Owner** (the ticket returns to
+`needs-design` with their comments or an `**Owner · decision**`): change only
+what they asked, and post the full updated design as a new comment
+(`**Designer · design** (round 2)`), so the Coder needs only the latest one.
+The labels then follow the same rules as the first round. After the third
+round, add `needs-owner` instead and @mention the Owner with what's still open.
+
+**If the Owner's answers make the Manager's checks out of date** (its "How
+we'll know it works"), say which checks and tests change in a **Note for the
+Coder** at the top of the design. The Manager doesn't run again for this.
 
 ## Wording rules
 

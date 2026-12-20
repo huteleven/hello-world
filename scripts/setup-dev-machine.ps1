@@ -13,12 +13,20 @@ $ErrorActionPreference = 'Stop'
 
 # The .NET version the projects use. Change it here when the team moves on.
 $DotNetMajor = 11
+# The Python version to install. Change it here when the team moves on.
+$PythonVersion = '3.15'
 
 $tools = @(
     @{ Label = 'Git';                Command = 'git';  WingetId = 'Git.Git' },
     @{ Label = ".NET SDK $DotNetMajor"; Command = 'dotnet'; WingetId = "Microsoft.DotNet.SDK.$DotNetMajor" },
     @{ Label = 'Visual Studio Code'; Command = 'code'; WingetId = 'Microsoft.VisualStudioCode' },
     @{ Label = 'GitHub CLI';         Command = 'gh';   WingetId = 'GitHub.cli' },
+    # Node.js: npm runs the Tester's browser (Playwright) and the duplicate-code report.
+    @{ Label = 'Node.js';            Command = 'node'; WingetId = 'OpenJS.NodeJS.LTS' },
+    # Python: for scripts agents write. PrependPath puts it ahead of Windows'
+    # "python" shortcut, which only opens the Microsoft Store.
+    @{ Label = 'Python';             Command = 'python'; WingetId = "Python.Python.$PythonVersion"
+       Override = '/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1 Include_test=0' },
     @{ Label = 'Claude Code';        Command = 'claude'; WingetId = $null }
 )
 
@@ -37,6 +45,12 @@ function Test-ToolReady($tool) {
         $sdks = & dotnet --list-sdks 2>$null
         return [bool]($sdks | Where-Object { $_ -match "^$DotNetMajor\." })
     }
+    if ($tool.Command -eq 'python') {
+        # Windows has a "python" shortcut that only opens the Microsoft Store.
+        # Real Python answers with its version.
+        $version = try { & python --version 2>$null } catch { '' }
+        return "$version" -match '^Python 3\.'
+    }
     return $true
 }
 
@@ -49,7 +63,9 @@ function Get-ToolVersion($tool) {
 
 function Install-Tool($tool) {
     Write-Host "  Installing $($tool.Label)..."
-    if ($tool.WingetId) {
+    if ($tool.WingetId -and $tool.Override) {
+        winget install --id $tool.WingetId -e --override $tool.Override --accept-package-agreements --accept-source-agreements
+    } elseif ($tool.WingetId) {
         winget install --id $tool.WingetId -e --silent --accept-package-agreements --accept-source-agreements
     } else {
         # Claude Code: Anthropic's official Windows installer.

@@ -91,7 +91,7 @@ Never show meaning by color alone: always add a word or an icon too.
 | Error | `alert alert-danger` | "We couldn't save your greeting. Try again in a minute." |
 
 - Put the message at the top of the content, under the page title.
-- Success messages can disappear after a few seconds; errors stay until the person acts.
+- Success messages disappear after 5 seconds; errors stay until the person acts.
 
 ### Empty pages
 Never show a blank table or empty space. Say what would be here and how to add it:

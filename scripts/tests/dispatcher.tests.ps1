@@ -67,6 +67,15 @@ Assert-That 'CI still running: nothing yet' (-not ($plan | Where-Object { $_.Iss
 $missing = $plan | Where-Object { $_.Action -eq 'label' -and $_.Issue -eq 33 }
 Assert-That 'only a draft pull request: asks the Owner' ($missing.Add -contains 'needs-owner')
 
+Write-Host 'Sent back by the Tester after merging'
+# Its pull request is merged, so no open pull request names the ticket.
+$plan = Get-Plan @((New-Ticket 40 'changes-requested'), (New-Ticket 41 @('ready', 'p1') 9)) -limit 1
+Assert-That 'starts a Coder with no open pull request, ahead of ready work' ((Get-Starts $plan 'Coder') -join ',' -eq '40')
+$taken = $plan | Where-Object { $_.Action -eq 'label' -and $_.Issue -eq 40 }
+Assert-That 'it becomes coding, changes-requested removed' ($taken.Add -contains 'coding' -and $taken.Remove -contains 'changes-requested')
+Assert-That 'no question to the Owner about a missing pull request' (-not ($plan | Where-Object { $_.Issue -eq 40 -and $_.Add -contains 'needs-owner' }))
+Assert-That 'no Tester or Reviewer started for it' (-not ($plan | Where-Object { $_.Issue -eq 40 -and $_.Role -in @('Tester', 'Reviewer') }))
+
 Write-Host 'Nothing to do'
 $plan = Get-Plan @((New-Ticket 1 'approved'), (New-Ticket 2 'tested'), (New-Ticket 3 'human-testing'))
 Assert-That 'approved, tested and human-testing start nothing' ($plan.Count -eq 0)

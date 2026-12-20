@@ -13,6 +13,7 @@ which guide to read when.
 | `CODING-STANDARDS.md` | Always, if you write or review code |
 | `TESTING.md` | Always, if you write, review or test code: the test layers, regression, critical workflows |
 | `REUSE-AND-DEDUPLICATION.md` | Always, if you write or review code, and the Simplifier always |
+| `DATABASE.md` | Your ticket changes the database: its tables, columns, indexes, or its data through a script |
 | `shared-components/` | Your ticket builds or changes a screen |
 | `business-processes/` | Your ticket touches a process listed there (payments, orders, fulfillment...) |
 

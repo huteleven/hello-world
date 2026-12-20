@@ -54,8 +54,8 @@ in `CLAUDE.md`. **Read `CLAUDE.md` once, all the way through.** It's short.
    ```powershell
    & "<unzipped folder>\scripts\setup-dev-machine.cmd"
    ```
-   It installs Git, .NET, Visual Studio Code, the GitHub CLI and Claude Code
-   (skipping any already there), asks your name and email for Git, and signs
+   It installs Git, .NET, Visual Studio Code, the GitHub CLI, Node.js, Python and
+   Claude Code (skipping any already there), asks your name and email for Git, and signs
    the GitHub command line in (a browser page opens; paste the code it shows).
 3. Open a new PowerShell window, type `claude`, sign in with the account you
    were given, then `/exit`.
@@ -70,9 +70,9 @@ cd $HOME
 gh repo clone huteleven/hello-world
 cd hello-world
 dotnet test
-dotnet run --project src/HelloWorld
+dotnet run --project src/HelloWorld --launch-profile http
 ```
-Open the `localhost` address it prints. Ctrl+C stops it.
+Open the `http://localhost` address it prints (it's the same every time). Ctrl+C stops it.
 
 **Check:** the tests pass, and the app opens in your browser.
 
