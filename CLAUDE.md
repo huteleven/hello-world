@@ -22,7 +22,7 @@ session in this repository reads this file first, then its role file in
 7. **Skip a ticket labelled `on-hold` or `blocked`.** Stop without changing it.
 8. **Found something else? Log it, don't fix it.** If you notice a problem
    outside your ticket, record it as a new ticket (see "Found something
-   else" in `CLAUDE.md`), add one line on your ticket linking it, and carry
+   else" below), add one line on your ticket linking it, and carry
    on with your own ticket.
 9. **Everything about a ticket goes on the ticket.** Every comment starts
    with its heading (`**Coder · pull request**` and so on), says what
@@ -117,5 +117,5 @@ Owner adds `ready`.
 `new` → `needs-design` → (`design-review`) → `needs-owner` → `ready` → `coding` → `in-review`
 → (`changes-requested`) → (`human-testing`) → `approved` → `testing` →
 `tested` → `released`.
-Any time: `on-hold`, `blocked`. Flags: `design-check`, `human-check`, `p1`/`p2`/`p3`.
+Any time: `on-hold`, `blocked`, `needs-owner`. Flags: `design-check`, `human-check`, `p1`/`p2`/`p3`.
 Your role file says which ones you set.
